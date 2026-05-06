@@ -1,7 +1,6 @@
-﻿venv/
+venv/
 __pycache__/
 *.pyc
-sha_claims.db
 uploads/
 temp_pdf.pdf
 SHA_Claim_Report_*.html
