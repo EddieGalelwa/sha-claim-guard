@@ -47,6 +47,27 @@ try:
 except ImportError:
     PYPDF_AVAILABLE = False
 
+
+# ============================================================
+# SAFE DATA PARSING HELPER (handles both JSON and Python string formats)
+# ============================================================
+import ast
+
+def safe_parse(data_str, default=None):
+    """Safely parse database strings that may be JSON or Python literals"""
+    if default is None:
+        default = {}
+    if not data_str or str(data_str).strip() == "" or str(data_str).strip() == "None":
+        return default
+    try:
+        return json.loads(data_str)
+    except (json.JSONDecodeError, TypeError):
+        try:
+            # Handle Python-style strings with single quotes
+            return ast.literal_eval(data_str)
+        except (ValueError, SyntaxError, TypeError):
+            return default
+
 # ============================================================
 # CONFIGURATION
 # ============================================================
@@ -426,7 +447,7 @@ class ClaimValidator:
         )
         result = cursor.fetchone()
         if result:
-            required = json.loads(result["required_documents"]) if result["required_documents"] else []
+            required = safe_parse(result["required_documents"], [])
             missing = [doc for doc in required if not documents_present.get(doc, False)]
             for doc in missing:
                 self.errors.append({"field": "Documents", "message": f"Missing document: {doc} - Attach {doc} before submission", "severity": "warning", "points": 10})
@@ -440,7 +461,7 @@ class ClaimValidator:
         cursor.execute("SELECT * FROM claims WHERE patient_id = ? AND service_date = ? AND hospital_name = ?", (patient_id, service_date, hospital_name))
         existing = cursor.fetchone()
         if existing:
-            existing_codes = json.loads(existing["service_codes"]) if existing["service_codes"] else []
+            existing_codes = safe_parse(existing["service_codes"], [])
             if set(existing_codes) == set(service_codes):
                 self.errors.append({"field": "Duplicate", "message": f"Duplicate claim detected: Same patient, date, and services already submitted (Claim ID: {existing['claim_id']})", "severity": "critical", "points": 20})
                 self.score -= 20
@@ -1321,15 +1342,15 @@ def hospital_dashboard():
                                     "patient_name": claim["patient_name"],
                                     "patient_phone": claim.get("patient_phone", ""),
                                     "service_date": claim["service_date"],
-                                    "service_codes": json.loads(claim["service_codes"]) if claim["service_codes"] else [],
+                                    "service_codes": safe_parse(claim["service_codes"], []),
                                     "diagnosis_code": claim["diagnosis_code"],
                                     "diagnosis_description": claim.get("diagnosis_description", ""),
                                     "attending_doctor": claim.get("attending_doctor", ""),
                                     "doctor_kmpdb": claim.get("doctor_kmpdb", ""),
                                     "facility_code": claim.get("facility_code", ""),
                                     "billed_amount": claim["billed_amount"],
-                                    "documents": json.loads(claim["documents"]) if claim["documents"] else {},
-                                    "signatures": json.loads(claim["signatures"]) if claim["signatures"] else {},
+                                    "documents": safe_parse(claim["documents"], {}),
+                                    "signatures": safe_parse(claim["signatures"], {}),
                                 },
                                 {
                                     "score": claim["rejection_score"],
@@ -1369,7 +1390,7 @@ def hospital_dashboard():
             for _, row in df.iterrows():
                 if row["errors_found"]:
                     try:
-                        errors = json.loads(row["errors_found"])
+                        errors = safe_parse(row["errors_found"], [])
                         if isinstance(errors, list):
                             for err in errors:
                                 if isinstance(err, dict):
@@ -1583,9 +1604,9 @@ def hospital_settings(hospital_name):
                     (svc_type,)
                 )
                 default = cursor.fetchone()
-                current_docs = json.loads(default["required_documents"]) if default and default["required_documents"] else []
+                current_docs = safe_parse(default["required_documents"], [])
             else:
-                current_docs = json.loads(custom["required_documents"]) if custom["required_documents"] else []
+                current_docs = safe_parse(custom["required_documents"], [])
             st.write("Current required documents:")
             for i, doc in enumerate(current_docs):
                 col_a, col_b = st.columns([4, 1])
@@ -1734,7 +1755,7 @@ def form_builder_page():
                         st.write(f"**{tmpl['template_name']}**")
                         st.caption(f"Updated: {tmpl['updated_at']}")
                     with cols[1]:
-                        config = json.loads(tmpl['template_config'])
+                        config = safe_parse(tmpl['template_config'], [])
                         st.write(f"{len(config)} fields")
                     with cols[2]:
                         status = "🟢 Active" if tmpl['is_active'] else "⚪ Inactive"
@@ -2032,7 +2053,7 @@ def get_hospital_form_template(hospital_name):
     result = cursor.fetchone()
     conn.close()
     if result:
-        return json.loads(result["template_config"])
+        return safe_parse(result["template_config"], [])
     return get_default_form_config()
 
 def save_form_template(hospital_name, template_name, config_dict):
@@ -2181,7 +2202,7 @@ def get_required_documents_for_categories(categories, hospital_name):
         )
         result = cursor.fetchone()
         if result:
-            docs = json.loads(result["required_documents"]) if result["required_documents"] else []
+            docs = safe_parse(result["required_documents"], [])
             for doc in docs:
                 if doc not in seen:
                     seen.add(doc)
@@ -2840,7 +2861,7 @@ def admin_panel():
             for _, row in df_claims.iterrows():
                 if row["errors_found"]:
                     try:
-                        errors = json.loads(row["errors_found"])
+                        errors = safe_parse(row["errors_found"], [])
                         if isinstance(errors, list):
                             for err in errors:
                                 if isinstance(err, dict):
