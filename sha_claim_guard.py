@@ -1288,7 +1288,7 @@ def hospital_dashboard():
                 if val == "approved": return "background-color: #d5f4e6"
                 elif val == "rejected": return "background-color: #fadbd8"
                 else: return "background-color: #fef9e7"
-            st.dataframe(df_display.style.applymap(color_status, subset=["status"]), use_container_width=True)
+            st.dataframe(df_display.style.map(color_status, subset=["status"]), use_container_width=True)
 
             st.markdown("---")
             st.subheader("View Claim Details")
