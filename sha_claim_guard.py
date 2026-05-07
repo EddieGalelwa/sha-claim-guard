@@ -426,7 +426,7 @@ class ClaimValidator:
         )
         result = cursor.fetchone()
         if result:
-            required = eval(result["required_documents"])
+            required = json.loads(result["required_documents"]) if result["required_documents"] else []
             missing = [doc for doc in required if not documents_present.get(doc, False)]
             for doc in missing:
                 self.errors.append({"field": "Documents", "message": f"Missing document: {doc} - Attach {doc} before submission", "severity": "warning", "points": 10})
@@ -440,7 +440,7 @@ class ClaimValidator:
         cursor.execute("SELECT * FROM claims WHERE patient_id = ? AND service_date = ? AND hospital_name = ?", (patient_id, service_date, hospital_name))
         existing = cursor.fetchone()
         if existing:
-            existing_codes = eval(existing["service_codes"])
+            existing_codes = json.loads(existing["service_codes"]) if existing["service_codes"] else []
             if set(existing_codes) == set(service_codes):
                 self.errors.append({"field": "Duplicate", "message": f"Duplicate claim detected: Same patient, date, and services already submitted (Claim ID: {existing['claim_id']})", "severity": "critical", "points": 20})
                 self.score -= 20
@@ -1288,7 +1288,7 @@ def hospital_dashboard():
                 if val == "approved": return "background-color: #d5f4e6"
                 elif val == "rejected": return "background-color: #fadbd8"
                 else: return "background-color: #fef9e7"
-            st.dataframe(df_display.style.map(color_status, subset=["status"]), use_container_width=True)
+            st.dataframe(df_display.style.applymap(color_status, subset=["status"]), use_container_width=True)
 
             st.markdown("---")
             st.subheader("View Claim Details")
@@ -1321,15 +1321,15 @@ def hospital_dashboard():
                                     "patient_name": claim["patient_name"],
                                     "patient_phone": claim.get("patient_phone", ""),
                                     "service_date": claim["service_date"],
-                                    "service_codes": eval(claim["service_codes"]) if claim["service_codes"] else [],
+                                    "service_codes": json.loads(claim["service_codes"]) if claim["service_codes"] else [],
                                     "diagnosis_code": claim["diagnosis_code"],
                                     "diagnosis_description": claim.get("diagnosis_description", ""),
                                     "attending_doctor": claim.get("attending_doctor", ""),
                                     "doctor_kmpdb": claim.get("doctor_kmpdb", ""),
                                     "facility_code": claim.get("facility_code", ""),
                                     "billed_amount": claim["billed_amount"],
-                                    "documents": eval(claim["documents"]) if claim["documents"] else {},
-                                    "signatures": eval(claim["signatures"]) if claim["signatures"] else {},
+                                    "documents": json.loads(claim["documents"]) if claim["documents"] else {},
+                                    "signatures": json.loads(claim["signatures"]) if claim["signatures"] else {},
                                 },
                                 {
                                     "score": claim["rejection_score"],
@@ -1583,9 +1583,9 @@ def hospital_settings(hospital_name):
                     (svc_type,)
                 )
                 default = cursor.fetchone()
-                current_docs = eval(default["required_documents"]) if default else []
+                current_docs = json.loads(default["required_documents"]) if default and default["required_documents"] else []
             else:
-                current_docs = eval(custom["required_documents"])
+                current_docs = json.loads(custom["required_documents"]) if custom["required_documents"] else []
             st.write("Current required documents:")
             for i, doc in enumerate(current_docs):
                 col_a, col_b = st.columns([4, 1])
@@ -2181,7 +2181,7 @@ def get_required_documents_for_categories(categories, hospital_name):
         )
         result = cursor.fetchone()
         if result:
-            docs = eval(result["required_documents"])
+            docs = json.loads(result["required_documents"]) if result["required_documents"] else []
             for doc in docs:
                 if doc not in seen:
                     seen.add(doc)
